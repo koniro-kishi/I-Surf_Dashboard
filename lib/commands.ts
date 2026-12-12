@@ -57,7 +57,7 @@ export function isStale(c: Command, now: number) {
   );
 }
 
-function useNow(intervalMs: number) {
+export function useNow(intervalMs: number) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), intervalMs);

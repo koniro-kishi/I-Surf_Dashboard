@@ -7,6 +7,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/beranda", label: "Beranda" },
     { href: "/riwayat", label: "Riwayat" },
     { href: "/kontrol", label: "Kontrol" },
+    { href: "/ubah", label: "Ubah" },
   ],
   admin: [
     { href: "/admin/akun", label: "Kelola akun" },
