@@ -4,10 +4,10 @@ export type NavItem = { href: string; label: string };
 
 export const NAV: Record<Role, NavItem[]> = {
   staff: [
-    { href: "/beranda", label: "Beranda" },
+    { href: "/beranda", label: "Pemantauan" },
     { href: "/riwayat", label: "Riwayat" },
     { href: "/kontrol", label: "Kontrol" },
-    { href: "/ubah", label: "Ubah" },
+    { href: "/ubah", label: "Konfigurasi" },
   ],
   admin: [
     { href: "/admin/akun", label: "Kelola akun" },

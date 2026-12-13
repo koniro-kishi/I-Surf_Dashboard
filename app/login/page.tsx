@@ -4,11 +4,13 @@ import { useEffect, useState, type SubmitEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../lib/auth-context";
 import { LANDING } from "../../lib/nav";
+import { Banner, Button, Logo } from "../../components/ui/primitives";
 
 export default function LoginPage() {
   const router = useRouter();
   const { status, profile, authError, signIn } = useAuth();
   const [submitting, setSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   // Sudah login (mis. buka /login lagi) -> langsung ke halaman utama sesuai peran
   useEffect(() => {
@@ -16,8 +18,6 @@ export default function LoginPage() {
       router.replace(LANDING[profile.role]);
   }, [status, profile, router]);
 
-  // Tombol tetap nonaktif sampai profil dimuat dan redirect terjadi,
-  // atau sampai ada error yang perlu ditampilkan.
   const busy = submitting && !authError;
 
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
@@ -30,28 +30,46 @@ export default function LoginPage() {
 
     setSubmitting(true);
     await signIn(email, password);
+    setSubmitting(false);
   }
 
   // Cek sesi awal / sedang redirect: jangan tampilkan form agar tidak berkedip
   if (status !== "unauthenticated") {
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-neutral-50 text-sm text-neutral-500">
+      <main className="flex min-h-dvh items-center justify-center bg-surface-page type-small text-text-muted">
         Memuat…
       </main>
     );
   }
 
-  return (
-    <main className="flex min-h-dvh items-center justify-center bg-neutral-50 px-4 text-black">
-      <div className="w-full max-w-sm rounded-xl border border-neutral-200 bg-white p-8">
-        <h1 className="text-2xl font-semibold">I-Surf</h1>
-        <p className="mt-1 text-sm text-neutral-500">
-          Masuk untuk memantau rumah kaca.
-        </p>
+  const inputBorder = authError
+    ? "border-2 border-status-danger focus:border-status-danger"
+    : "border border-border-strong focus:border-2 focus:border-accent-default";
 
-        <form onSubmit={handleSubmit} className="mt-8 space-y-5" noValidate>
+  return (
+    <main className="flex min-h-dvh items-center justify-center bg-surface-page px-4 py-8 text-text-primary">
+      <div className="w-full max-w-[440px] space-y-6 rounded-lg border border-border-default bg-surface-card p-8 shadow-md">
+        <div className="flex justify-center">
+          <Logo size="md" centered />
+        </div>
+
+        <div className="space-y-1">
+          <h1 className="type-display text-text-primary">Masuk</h1>
+          <p className="type-body text-text-secondary">
+            Masuk dengan akun Staf atau Admin.
+          </p>
+        </div>
+
+        {authError && (
+          <Banner tone="danger" title="Gagal masuk" description={authError} />
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div className="space-y-1.5">
-            <label htmlFor="email" className="text-sm font-medium">
+            <label
+              htmlFor="email"
+              className="block type-small text-text-secondary"
+            >
               Email
             </label>
             <input
@@ -59,43 +77,60 @@ export default function LoginPage() {
               name="email"
               type="email"
               autoComplete="email"
+              autoFocus
               required
-              placeholder="nama@isurf.ac.id"
-              className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-sm outline-none placeholder:text-neutral-400 focus:border-black focus:ring-1 focus:ring-black"
+              disabled={busy}
+              aria-invalid={authError ? true : undefined}
+              placeholder="staf.bloka@isurf.id"
+              className={`h-12 w-full rounded-md bg-surface-card px-4 type-body text-text-primary outline-none placeholder:text-text-muted disabled:bg-surface-muted disabled:text-text-muted ${inputBorder}`}
             />
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="password" className="text-sm font-medium">
+            <label
+              htmlFor="password"
+              className="block type-small text-text-secondary"
+            >
               Kata sandi
             </label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-black focus:ring-1 focus:ring-black"
-            />
+            <div className="relative">
+              <input
+                id="password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                required
+                disabled={busy}
+                aria-invalid={authError ? true : undefined}
+                className={`h-12 w-full rounded-md bg-surface-card pr-28 pl-4 type-body text-text-primary outline-none disabled:bg-surface-muted disabled:text-text-muted ${inputBorder}`}
+              />
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute inset-y-1 right-1 rounded-sm px-3 type-small text-text-secondary hover:bg-surface-muted hover:text-text-primary disabled:opacity-50"
+              >
+                {showPassword ? "Sembunyikan" : "Tampilkan"}
+              </button>
+            </div>
           </div>
 
-          {authError && (
-            <p
-              role="alert"
-              className="rounded-lg border border-neutral-300 bg-neutral-100 px-3 py-2 text-sm text-neutral-800"
+          <div className="pt-2">
+            <Button
+              type="submit"
+              variant="primary"
+              fullWidth
+              pending={busy}
+              pendingLabel="Memproses…"
             >
-              {authError}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-lg bg-black px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:bg-neutral-400"
-          >
-            {busy ? "Memproses…" : "Masuk"}
-          </button>
+              Masuk
+            </Button>
+          </div>
         </form>
+
+        <p className="text-center type-caption text-text-muted">
+          Lupa kata sandi? Hubungi Admin untuk mengatur ulang.
+        </p>
       </div>
     </main>
   );

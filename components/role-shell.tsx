@@ -26,16 +26,18 @@ export default function RoleShell({
 
   if (!allowed) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-neutral-50 text-sm text-neutral-500">
+      <div className="flex min-h-dvh items-center justify-center bg-surface-page type-small text-text-muted">
         Memuat…
       </div>
     );
   }
 
   return (
-    <div className="min-h-dvh bg-neutral-50 text-black">
+    <div className="min-h-dvh bg-surface-page text-text-primary">
       <AppHeader />
-      <main className="mx-auto max-w-5xl space-y-4 px-4 py-6">{children}</main>
+      <main className="mx-auto w-full max-w-page space-y-8 px-4 pt-8 pb-24 sm:px-6 md:pb-12">
+        {children}
+      </main>
     </div>
   );
 }

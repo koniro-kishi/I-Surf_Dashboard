@@ -11,6 +11,7 @@ const FIELDS: Record<string, FieldDef> = {
   waterLevel: { label: "Tinggi res. air", kind: "percent" },
   fertLevel: { label: "Tinggi res. pupuk", kind: "percent" },
   soilMoist: { label: "Kelembapan tanah", kind: "percent" },
+  soilPH: { label: "Level pH tanah", kind: "number", decimals: 2 },
   fertPH: { label: "Level pH res. pupuk", kind: "number", decimals: 2 },
   fertTDS: { label: "TDS res. pupuk", kind: "number", unit: "ppm", decimals: 1 },
   fertTemp: { label: "Suhu res. pupuk", kind: "number", unit: "°C", decimals: 1 },
@@ -20,7 +21,6 @@ const FIELDS: Record<string, FieldDef> = {
   uvIndex: { label: "Indeks UV", kind: "number", decimals: 2 },
   // status aktuator / sensor (pecahan waktu dalam satu bucket)
   isPumpActive_frac: { label: "Pompa menyala", kind: "percent" },
-  isPumpOn_frac: { label: "Pompa menyala", kind: "percent" },
   isWaterSVActive_frac: { label: "Solenoid valve res. air menyala", kind: "percent" },
   isFertSVActive_frac: { label: "Solenoid valve res. pupuk menyala", kind: "percent" },
   dhtError_frac: { label: "Waktu sensor DHT galat", kind: "percent" },

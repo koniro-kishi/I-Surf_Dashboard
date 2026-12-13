@@ -1,0 +1,117 @@
+/*
+ * I-Surf — design tokens (sumber: Figma file sZnXwvSMLPPDaBiswuezuo, page "Hifi")
+ * Target: Tailwind CSS v4 (@theme). Untuk Tailwind v3 lihat bagian 4.5 di HANDOVER.md.
+ *
+ * Pemakaian (app/globals.css):
+ *   @import "tailwindcss";
+ *   @import "./tokens.css";
+ *
+ * Aturan: JANGAN menulis nilai hex/px langsung di komponen. Pakai token di bawah.
+ * Nama variabel sama persis dengan "code syntax" di Figma (var(--color-surface-page), dst.).
+ */
+
+@theme {
+  /* ---------- Font ---------- */
+  /* Inter dimuat lewat next/font dan menyetel --font-inter pada <html>. */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* ---------- Primitives (jangan dipakai langsung di komponen) ---------- */
+  --color-white: #ffffff;
+  --color-neutral-900: #111111;
+  --color-neutral-700: #555555;
+  --color-neutral-600: #666666;
+  --color-neutral-500: #707070;
+  --color-neutral-400: #9e9e9e;
+  --color-neutral-300: #cccccc;
+  --color-neutral-100: #eeeeee;
+  --color-neutral-50: #f5f5f5;
+  --color-green-800: #1b5e20;
+  --color-green-700: #2e7d32;
+  --color-green-50: #e8f5e9;
+  --color-green-25: #f0f7f1;
+  --color-amber-700: #9a5b00;
+  --color-red-700: #c62828;
+
+  /* ---------- Semantik (INI yang dipakai komponen) ---------- */
+  /* Permukaan */
+  --color-surface-page: var(--color-green-25);   /* latar halaman */
+  --color-surface-card: var(--color-white);      /* kartu, panel, header, dialog */
+  --color-surface-muted: var(--color-neutral-50);/* sumur/blok dalam kartu, disabled, skeleton-bg */
+  /* Border */
+  --color-border-default: var(--color-neutral-100); /* garis dekoratif (kartu, pemisah baris) */
+  --color-border-strong: var(--color-neutral-500);  /* batas kontrol input (kontras >= 3:1) */
+  /* Teks */
+  --color-text-primary: var(--color-neutral-900);
+  --color-text-secondary: var(--color-neutral-700);
+  --color-text-muted: var(--color-neutral-500);
+  --color-text-on-accent: var(--color-white);
+  /* Aksen */
+  --color-accent-default: var(--color-green-700);
+  --color-accent-hover: var(--color-green-800);
+  --color-accent-subtle: var(--color-green-50);
+  /* Status */
+  --color-status-ok: var(--color-green-700);
+  --color-status-warn: var(--color-amber-700);
+  --color-status-danger: var(--color-red-700);
+  --color-status-stale: var(--color-neutral-600);
+  --color-status-disabled: var(--color-neutral-400); /* hanya untuk ikon/garis, BUKAN teks (kontras 2.7:1) */
+
+  /* ---------- Radius (menimpa rounded-sm/md/lg bawaan Tailwind) ---------- */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+
+  /* ---------- Bayangan ---------- */
+  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.12); /* tooltip, dropdown, dialog, toast */
+
+  /* ---------- Tipografi (ukuran + line-height) ---------- */
+  --text-display: 28px;  --text-display--line-height: 36px; /* semibold */
+  --text-title: 20px;    --text-title--line-height: 28px;   /* semibold */
+  --text-metric: 40px;   --text-metric--line-height: 48px;  /* semibold, angka besar kartu sensor */
+  --text-body: 16px;     --text-body--line-height: 24px;    /* regular */
+  --text-small: 14px;    --text-small--line-height: 20px;   /* regular */
+  --text-caption: 12px;  --text-caption--line-height: 16px; /* regular */
+
+  /* ---------- Layout ---------- */
+  --container-page: 75rem; /* 1200px -> kelas max-w-page */
+}
+
+/*
+ * Skala spacing Figma (4/8/12/16/24/32/48) = skala bawaan Tailwind (1/2/3/4/6/8/12).
+ * Tidak perlu override: spacing/4 = p-4 = 16px, spacing/6 = p-6 = 24px, dst.
+ */
+
+@layer base {
+  html { font-family: var(--font-sans); }
+  body {
+    background: var(--color-surface-page);
+    color: var(--color-text-primary);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+  /* Fokus keyboard: TIDAK ada di Figma, ini rekomendasi a11y. */
+  :focus-visible {
+    outline: 2px solid var(--color-accent-default);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Gaya teks = text style Figma (type/*). Pakai kelas ini, jangan kombinasi manual. */
+  .type-display { font-size: var(--text-display); line-height: var(--text-display--line-height); font-weight: 600; }
+  .type-title   { font-size: var(--text-title);   line-height: var(--text-title--line-height);   font-weight: 600; }
+  .type-metric  { font-size: var(--text-metric);  line-height: var(--text-metric--line-height);  font-weight: 600; }
+  .type-body    { font-size: var(--text-body);    line-height: var(--text-body--line-height);    font-weight: 400; }
+  .type-small   { font-size: var(--text-small);   line-height: var(--text-small--line-height);   font-weight: 400; }
+  .type-caption { font-size: var(--text-caption); line-height: var(--text-caption--line-height); font-weight: 400; }
+}
+
+/* ---------- Animasi (tidak ada di Figma; rekomendasi minimal) ---------- */
+@keyframes isurf-spin { to { transform: rotate(360deg); } }
+@keyframes isurf-pulse { 50% { opacity: 0.5; } }
+.animate-isurf-spin { animation: isurf-spin 1s linear infinite; }      /* ikon Menunggu */
+.animate-isurf-pulse { animation: isurf-pulse 1.5s ease-in-out infinite; } /* skeleton */
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-isurf-spin, .animate-isurf-pulse { animation: none; }
+}

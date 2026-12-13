@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
+import { Droplet, Droplets, Inbox, X } from "lucide-react";
 import type { Profile } from "@/lib/auth-context";
 import { useGreenhouse, type SlaveInfo } from "@/lib/use-greenhouse";
-import { formatInstantTime } from "@/lib/history-format";
+import { formatShortWib, toEpochMs } from "@/lib/format-id";
 import {
   MAX_SCHEDULES,
   checkHumidity,
@@ -18,89 +19,99 @@ import {
   useConfigEdits,
   useConfiguration,
   type ConfigEdit,
-  type EditStatus,
   type ScheduleItem,
 } from "@/lib/config-edits";
+import {
+  Badge,
+  Banner,
+  Button,
+  EmptyState,
+  IconButton,
+  Stepper,
+  Toast,
+  type StepItem,
+  type ToastItem,
+} from "./ui/primitives";
 
-const btn =
-  "rounded-lg border px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50";
-const btnDark = `${btn} border-black bg-black text-white`;
-const btnLight = `${btn} border-neutral-300 bg-white`;
 const inputCls =
-  "w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-black focus:ring-1 focus:ring-black disabled:bg-neutral-100 disabled:text-neutral-500";
+  "h-12 w-full rounded-md border border-border-strong bg-surface-card px-4 type-body text-text-primary outline-none focus:border-2 focus:border-accent-default disabled:border-border-default disabled:bg-surface-muted disabled:text-text-muted";
 
-/* ---------- status edit terakhir ---------- */
-
-const STEPS = ["Menunggu master", "Diteruskan ke slave", "Diterima slave", "Selesai"];
-const STATUS_INDEX: Record<EditStatus, number> = {
-  waiting: 0,
-  transferring: 1,
-  sent: 2,
-  done: 3,
-  failed: 3,
-};
-
-type StepState = "complete" | "current" | "pending" | "failed";
-
-function stepState(i: number, status: EditStatus): StepState {
-  if (status === "failed") return i === 3 ? "failed" : "pending";
-  if (status === "done") return "complete";
-  const cur = STATUS_INDEX[status];
-  return i < cur ? "complete" : i === cur ? "current" : "pending";
+function editSteps(edit: ConfigEdit, now: number): StepItem[] {
+  const stale = isEditStale(edit, now);
+  if (edit.cmdStatus === "failed" || stale) {
+    return [
+      { label: "Dikirim", state: "complete" },
+      { label: "Diterima master", state: "complete" },
+      {
+        label: stale ? "Kedaluwarsa" : "Gagal",
+        state: "failed",
+        current: true,
+      },
+    ];
+  }
+  if (edit.cmdStatus === "done") {
+    return [
+      { label: "Dikirim", state: "complete" },
+      { label: "Diterima master", state: "complete" },
+      { label: "Dikonfirmasi", state: "complete", current: true },
+    ];
+  }
+  if (edit.cmdStatus === "transferring" || edit.cmdStatus === "sent") {
+    return [
+      { label: "Dikirim", state: "complete" },
+      {
+        label: edit.cmdStatus === "sent" ? "Diterima slave" : "Diterima master",
+        state: "complete",
+        current: true,
+      },
+      { label: "Dikonfirmasi", state: "pending" },
+    ];
+  }
+  return [
+    { label: "Dikirim", state: "complete", current: true },
+    { label: "Diterima master", state: "pending" },
+    { label: "Dikonfirmasi", state: "pending" },
+  ];
 }
 
-const DOT: Record<StepState, string> = {
-  complete: "border border-black bg-black text-white",
-  current: "border-2 border-black bg-white text-black",
-  pending: "border border-neutral-300 bg-white text-neutral-400",
-  failed: "border-2 border-red-700 bg-white text-red-700",
-};
+function ConfigStatusFooter({
+  edit,
+  now,
+}: {
+  edit: ConfigEdit | undefined;
+  now: number;
+}) {
+  if (!edit) {
+    return (
+      <p className="type-small text-text-muted">
+        Belum ada riwayat perubahan konfigurasi.
+      </p>
+    );
+  }
 
-function ConfigStatus({ edit, now }: { edit: ConfigEdit | undefined; now: number }) {
-  if (!edit)
-    return <p className="text-sm text-neutral-500">Belum ada perubahan konfigurasi.</p>;
-
+  const createdMs = toEpochMs(edit.createdAt);
   const stale = isEditStale(edit, now);
+
   return (
-    <div className="space-y-1 text-sm">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="font-medium">Status konfigurasi terakhir</span>
-        <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {STEPS.map((label, i) => {
-            const st = stepState(i, edit.cmdStatus);
-            const text = i === 3 && st === "failed" ? "Gagal" : label;
-            return (
-              <li key={label} className="flex items-center gap-2">
-                {i > 0 && <span aria-hidden className="h-px w-4 bg-neutral-300" />}
-                <span
-                  aria-hidden
-                  className={`flex h-5 w-5 items-center justify-center rounded-full text-xs ${DOT[st]}`}
-                >
-                  {st === "complete" ? "✓" : st === "failed" ? "×" : ""}
-                </span>
-                <span
-                  className={
-                    st === "pending" ? "text-neutral-400" : "text-neutral-800"
-                  }
-                  aria-current={st === "current" ? "step" : undefined}
-                >
-                  {text}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="type-small text-text-secondary">
+          Status konfigurasi terakhir
+        </span>
+        <Stepper steps={editSteps(edit, now)} />
       </div>
-      <p className="text-xs text-neutral-500">
-        {formatInstantTime(Math.floor(edit.createdAt / 1000))} WIB
+      <p className="type-caption text-text-muted">
+        {createdMs !== null ? `${formatShortWib(createdMs)} WIB` : "—"}
         {stale && " · kedaluwarsa"}
-        {edit.cmdStatus === "failed" && edit.failReason && ` · alasan: ${edit.failReason}`}
+        {edit.cmdStatus === "failed" &&
+          edit.failReason &&
+          ` · alasan: ${edit.failReason}`}
       </p>
     </div>
   );
 }
 
-/* ---------- dialog jadwal ---------- */
+/* ---------- dialog tambah / ubah jadwal ---------- */
 
 function ScheduleDialog({
   initial,
@@ -116,7 +127,7 @@ function ScheduleDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const [start, setStart] = useState(initial ? formatTime(initial.start) : "");
   const [end, setEnd] = useState(initial ? formatTime(initial.end) : "");
-  const [error, setError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -126,23 +137,34 @@ function ScheduleDialog({
 
   const s = parseTime(start, false);
   const e = parseTime(end, true);
-  const duration = s !== null && e !== null && e > s ? formatDuration(e - s) : "-";
+  const duration =
+    s !== null && e !== null && e > s ? formatDuration(e - s) : "—";
+
+  const unchanged =
+    initial !== null &&
+    s === initial.start &&
+    e === initial.end;
+
+  const liveCheck =
+    start.trim() && end.trim() ? checkSchedule(start, end, others) : null;
+  const fieldError =
+    liveCheck && "error" in liveCheck ? liveCheck.error : submitError;
 
   async function handleSubmit(ev: SubmitEvent<HTMLFormElement>) {
     ev.preventDefault();
     if (saving) return;
     const r = checkSchedule(start, end, others);
     if ("error" in r) {
-      setError(r.error);
+      setSubmitError(r.error);
       return;
     }
     setSaving(true);
-    setError(null);
+    setSubmitError(null);
     try {
       await onSave(r.item);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setSubmitError(err instanceof Error ? err.message : String(err));
       setSaving(false);
     }
   }
@@ -152,87 +174,221 @@ function ScheduleDialog({
       ref={ref}
       onClose={onClose}
       aria-labelledby="schedule-dialog-title"
-      className="m-auto w-full max-w-md rounded-xl border border-neutral-200 p-0 text-black backdrop:bg-black/40"
+      className="m-auto w-[calc(100%-2rem)] max-w-[480px] rounded-lg border border-border-default bg-surface-card p-0 text-text-primary shadow-md backdrop:bg-text-primary/40"
     >
-      <form onSubmit={handleSubmit} noValidate className="space-y-5 p-6">
-        <div className="flex items-start justify-between">
-          <h2 id="schedule-dialog-title" className="text-lg font-semibold">
+      <form onSubmit={handleSubmit} noValidate className="space-y-6 p-6">
+        <div className="flex items-center justify-between gap-4">
+          <h2 id="schedule-dialog-title" className="type-title text-text-primary">
             {initial ? "Ubah jadwal" : "Tambah jadwal"}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup"
-            className="rounded-lg px-2 text-neutral-500 hover:text-black"
+            className="grid size-11 place-items-center rounded-md text-text-secondary hover:bg-surface-muted hover:text-text-primary"
           >
-            ✕
+            <X aria-hidden className="size-5" />
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <label htmlFor="sch-start" className="text-sm text-neutral-600">
-              Mulai (WIB)
+            <label
+              htmlFor="sch-start"
+              className="block type-small text-text-secondary"
+            >
+              Mulai
             </label>
-            <input
-              id="sch-start"
-              className={inputCls}
-              inputMode="numeric"
-              placeholder="HH:MM"
-              maxLength={5}
-              value={start}
-              onChange={(ev) => setStart(ev.target.value)}
-              autoFocus
-            />
-            <p className="text-xs text-neutral-500">Format 24 jam</p>
+            <div className="relative">
+              <input
+                id="sch-start"
+                className={`${inputCls} pr-14 tabular-nums`}
+                inputMode="numeric"
+                placeholder="07:00"
+                maxLength={5}
+                value={start}
+                onChange={(ev) => {
+                  setSubmitError(null);
+                  setStart(ev.target.value);
+                }}
+                autoFocus
+              />
+              <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center type-body text-text-muted">
+                WIB
+              </span>
+            </div>
+            <p className="type-caption text-text-muted">Format 24 jam</p>
           </div>
+
           <div className="space-y-1.5">
-            <label htmlFor="sch-end" className="text-sm text-neutral-600">
-              Selesai (WIB)
+            <label
+              htmlFor="sch-end"
+              className="block type-small text-text-secondary"
+            >
+              Selesai
             </label>
-            <input
-              id="sch-end"
-              className={inputCls}
-              inputMode="numeric"
-              placeholder="HH:MM"
-              maxLength={5}
-              value={end}
-              onChange={(ev) => setEnd(ev.target.value)}
-            />
-            <p className="text-xs text-neutral-500">Maksimum 24:00</p>
+            <div className="relative">
+              <input
+                id="sch-end"
+                className={`${inputCls} pr-14 tabular-nums`}
+                inputMode="numeric"
+                placeholder="07:30"
+                maxLength={5}
+                value={end}
+                onChange={(ev) => {
+                  setSubmitError(null);
+                  setEnd(ev.target.value);
+                }}
+              />
+              <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center type-body text-text-muted">
+                WIB
+              </span>
+            </div>
+            <p className="type-caption text-text-muted">Maksimum 24:00</p>
           </div>
         </div>
 
-        <div className="flex justify-between rounded-lg bg-neutral-100 px-4 py-3 text-sm">
-          <span className="text-neutral-600">Durasi penyiraman</span>
-          <span className="font-medium">{duration}</span>
+        <div className="space-y-2 rounded-md bg-surface-muted p-4 type-small">
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-text-secondary">Durasi penyiraman</span>
+            <span className="text-text-primary">{duration}</span>
+          </div>
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-text-secondary">Berulang</span>
+            <span className="text-text-primary">Setiap hari</span>
+          </div>
         </div>
 
-        {error && (
-          <p role="alert" className="text-sm text-red-700">
-            {error}
+        {fieldError && (
+          <p role="alert" className="type-small text-status-danger">
+            {fieldError}
           </p>
         )}
 
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className={btnLight}>
+        <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
+          <Button type="button" variant="secondary" onClick={onClose}>
             Batal
-          </button>
-          <button type="submit" disabled={saving} className={btnDark}>
-            {saving ? "Menyimpan…" : "Simpan jadwal"}
-          </button>
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={
+              saving ||
+              unchanged ||
+              !start.trim() ||
+              !end.trim() ||
+              (liveCheck !== null && "error" in liveCheck)
+            }
+            pending={saving}
+            pendingLabel="Menyimpan…"
+          >
+            Simpan jadwal
+          </Button>
         </div>
       </form>
     </dialog>
   );
 }
 
-/* ---------- irigasi ---------- */
+/* ---------- dialog hapus jadwal ---------- */
 
-type DialogState = null | { mode: "add" } | { mode: "edit"; item: ScheduleItem };
+function DeleteScheduleDialog({
+  item,
+  onConfirm,
+  onClose,
+}: {
+  item: ScheduleItem;
+  onConfirm: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [deleting, setDeleting] = useState(false);
 
-function IrrigationConfig({ slave }: { slave: SlaveInfo }) {
-  const { configuration, ready: cfgReady, error: cfgError } = useConfiguration(slave.id);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+
+  const range = `${formatTime(item.start)} – ${formatTime(item.end)}`;
+  const dur = formatDuration(item.end - item.start);
+
+  async function handleConfirm() {
+    if (deleting) return;
+    setDeleting(true);
+    try {
+      await onConfirm();
+      onClose();
+    } catch {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <dialog
+      ref={ref}
+      onClose={onClose}
+      aria-labelledby="delete-dialog-title"
+      className="m-auto w-[calc(100%-2rem)] max-w-[420px] rounded-lg border border-border-default bg-surface-card p-0 text-text-primary shadow-md backdrop:bg-text-primary/40"
+    >
+      <div className="space-y-6 p-6">
+        <div className="flex items-center justify-between gap-4">
+          <h2 id="delete-dialog-title" className="type-title text-text-primary">
+            Hapus jadwal?
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup"
+            className="grid size-11 place-items-center rounded-md text-text-secondary hover:bg-surface-muted hover:text-text-primary"
+          >
+            <X aria-hidden className="size-5" />
+          </button>
+        </div>
+
+        <p className="type-body text-text-secondary">
+          Jadwal {range} ({dur}) akan dihapus dari slave irigasi. Penyiraman
+          pada jam itu tidak akan berjalan lagi.
+        </p>
+
+        <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Batal
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            pending={deleting}
+            pendingLabel="Menghapus…"
+            onClick={handleConfirm}
+          >
+            Hapus jadwal
+          </Button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+/* ---------- panel irigasi ---------- */
+
+type DialogState =
+  | null
+  | { mode: "add" }
+  | { mode: "edit"; item: ScheduleItem }
+  | { mode: "delete"; item: ScheduleItem };
+
+function IrrigationConfig({
+  slave,
+  onNotify,
+}: {
+  slave: SlaveInfo;
+  onNotify: (t: Omit<ToastItem, "id">) => void;
+}) {
+  const {
+    configuration,
+    ready: cfgReady,
+    error: cfgError,
+  } = useConfiguration(slave.id);
   const { edits, ready, busy, now, error } = useConfigEdits(slave.id);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [sending, setSending] = useState(false);
@@ -242,19 +398,28 @@ function IrrigationConfig({ slave }: { slave: SlaveInfo }) {
   const items = toItems(configuration?.schedules);
   const locked = !known || !ready || busy || sending;
 
-  function save(next: ScheduleItem[]) {
-    return createConfigEdit(slave.id, { kind: "irrigation", schedules: toMap(next) });
-  }
-
-  async function handleDelete(item: ScheduleItem) {
-    const label = `${formatTime(item.start)}–${formatTime(item.end)}`;
-    if (!window.confirm(`Hapus jadwal ${label} WIB?`)) return;
+  async function save(next: ScheduleItem[]) {
     setSending(true);
     setSendError(null);
     try {
-      await save(items.filter((i) => i.start !== item.start));
+      await createConfigEdit(slave.id, {
+        kind: "irrigation",
+        schedules: toMap(next),
+      });
+      onNotify({
+        tone: "success",
+        title: "Konfigurasi dikirim",
+        description: "Menunggu konfirmasi dari slave irigasi.",
+      });
     } catch (e) {
-      setSendError(e instanceof Error ? e.message : String(e));
+      const msg = e instanceof Error ? e.message : String(e);
+      setSendError(msg);
+      onNotify({
+        tone: "error",
+        title: "Gagal mengirim konfigurasi",
+        description: msg,
+      });
+      throw e;
     } finally {
       setSending(false);
     }
@@ -264,93 +429,185 @@ function IrrigationConfig({ slave }: { slave: SlaveInfo }) {
   const others = items.filter((i) => i.start !== editing?.start);
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium">
-            {slave.id}{" "}
-            <span className="font-normal text-neutral-500">({slave.slaveType})</span>
-          </p>
-          <h3 className="mt-1 text-sm font-medium">Jadwal penyiraman (WIB)</h3>
+    <section className="overflow-hidden rounded-lg border border-border-default bg-surface-card">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border-default p-6">
+        <div className="flex items-center gap-3">
+          <div className="grid size-10 shrink-0 place-items-center rounded-md bg-accent-subtle text-accent-default">
+            <Droplet aria-hidden className="size-6" />
+          </div>
+          <div>
+            <h2 className="type-title text-text-primary">Irigasi</h2>
+            <p className="type-small text-text-muted">
+              Jadwal penyiraman, berulang setiap hari (WIB) · {slave.id}
+            </p>
+          </div>
         </div>
-        <button
+
+        <Button
           type="button"
-          className={btnDark}
+          variant="primary"
           disabled={locked || items.length >= MAX_SCHEDULES}
           onClick={() => setDialog({ mode: "add" })}
         >
           Tambah jadwal
-        </button>
+        </Button>
       </div>
 
       {!cfgReady || !ready ? (
-        <p className="text-sm text-neutral-500">Memuat…</p>
-      ) : !known ? (
-        <p className="text-sm text-neutral-500">
-          Konfigurasi aktif belum dilaporkan slave, jadwal belum bisa diubah.
-        </p>
-      ) : items.length === 0 ? (
-        <p className="text-sm text-neutral-500">Tidak ada jadwal penyiraman.</p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-neutral-200 text-neutral-500">
-              <tr>
-                <th className="py-2 pr-4 font-medium">Mulai</th>
-                <th className="py-2 pr-4 font-medium">Selesai</th>
-                <th className="py-2 pr-4 font-medium">Durasi</th>
-                <th className="py-2 text-right font-medium">Aksi</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((it) => (
-                <tr key={it.start} className="border-b border-neutral-100 last:border-0">
-                  <td className="py-2 pr-4 tabular-nums">{formatTime(it.start)}</td>
-                  <td className="py-2 pr-4 tabular-nums">{formatTime(it.end)}</td>
-                  <td className="py-2 pr-4">{formatDuration(it.end - it.start)}</td>
-                  <td className="py-2">
-                    <div className="flex justify-end gap-2">
-                      <button
-                        type="button"
-                        className={btnLight}
-                        disabled={locked}
-                        onClick={() => setDialog({ mode: "edit", item: it })}
-                      >
-                        Ubah
-                      </button>
-                      <button
-                        type="button"
-                        className={btnLight}
-                        disabled={locked}
-                        onClick={() => handleDelete(it)}
-                      >
-                        Hapus
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="space-y-3 p-6">
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className="h-10 w-full rounded-sm bg-surface-muted animate-isurf-pulse"
+            />
+          ))}
         </div>
-      )}
+      ) : !known ? (
+        <div className="p-6">
+          <p className="type-body text-text-secondary">
+            Konfigurasi aktif belum dilaporkan slave, jadwal belum bisa diubah.
+          </p>
+        </div>
+      ) : items.length === 0 ? (
+        <EmptyState
+          icon={Inbox}
+          title="Belum ada jadwal penyiraman"
+          description="Tambahkan jadwal agar irigasi berjalan otomatis setiap hari."
+          action={
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={locked}
+              onClick={() => setDialog({ mode: "add" })}
+            >
+              Tambah jadwal
+            </Button>
+          }
+        />
+      ) : (
+        <>
+          {/* Tabel desktop */}
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-border-default bg-surface-muted type-small text-text-secondary">
+                  <th scope="col" className="w-[200px] px-6 py-3 font-normal">
+                    Mulai (WIB)
+                  </th>
+                  <th scope="col" className="w-[200px] px-6 py-3 font-normal">
+                    Selesai (WIB)
+                  </th>
+                  <th scope="col" className="px-6 py-3 font-normal">
+                    Durasi
+                  </th>
+                  <th scope="col" className="px-6 py-3 text-right font-normal">
+                    Aksi
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((it) => {
+                  const range = `${formatTime(it.start)}–${formatTime(it.end)}`;
+                  return (
+                    <tr
+                      key={it.start}
+                      className="border-b border-border-default last:border-b-0 type-small text-text-primary"
+                    >
+                      <td className="px-6 py-2 tabular-nums">
+                        {formatTime(it.start)}
+                      </td>
+                      <td className="px-6 py-2 tabular-nums">
+                        {formatTime(it.end)}
+                      </td>
+                      <td className="px-6 py-2 text-text-secondary">
+                        {formatDuration(it.end - it.start)}
+                      </td>
+                      <td className="px-6 py-2">
+                        <div className="flex justify-end gap-2">
+                          <IconButton
+                            variant="edit"
+                            aria-label={`Ubah jadwal ${range}`}
+                            disabled={locked}
+                            onClick={() =>
+                              setDialog({ mode: "edit", item: it })
+                            }
+                          />
+                          <IconButton
+                            variant="delete"
+                            aria-label={`Hapus jadwal ${range}`}
+                            disabled={locked}
+                            onClick={() =>
+                              setDialog({ mode: "delete", item: it })
+                            }
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
 
-      {known && (
-        <p className="text-xs text-neutral-500">
-          {items.length} dari {MAX_SCHEDULES} jadwal
-          {busy && " · menunggu perubahan sebelumnya selesai"}
-        </p>
+          {/* Daftar kartu mobile */}
+          <ul className="divide-y divide-border-default md:hidden">
+            {items.map((it) => {
+              const range = `${formatTime(it.start)}–${formatTime(it.end)}`;
+              return (
+                <li
+                  key={it.start}
+                  className="flex items-center justify-between gap-3 p-4"
+                >
+                  <div>
+                    <p className="type-body tabular-nums text-text-primary">
+                      {formatTime(it.start)} – {formatTime(it.end)} WIB
+                    </p>
+                    <p className="type-caption text-text-muted">
+                      {formatDuration(it.end - it.start)}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <IconButton
+                      variant="edit"
+                      aria-label={`Ubah jadwal ${range}`}
+                      disabled={locked}
+                      onClick={() => setDialog({ mode: "edit", item: it })}
+                    />
+                    <IconButton
+                      variant="delete"
+                      aria-label={`Hapus jadwal ${range}`}
+                      disabled={locked}
+                      onClick={() => setDialog({ mode: "delete", item: it })}
+                    />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
 
       {(error || cfgError || sendError) && (
-        <p role="alert" className="text-sm text-red-700">
-          {error ?? cfgError ?? sendError}
-        </p>
+        <div className="border-t border-border-default px-6 py-4">
+          <Banner
+            tone="danger"
+            title="Terjadi kendala konfigurasi irigasi"
+            description={error ?? cfgError ?? sendError ?? undefined}
+          />
+        </div>
       )}
 
-      <ConfigStatus edit={edits[0]} now={now} />
+      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border-default px-6 py-4">
+        <ConfigStatusFooter edit={edits[0]} now={now} />
+        {known && (
+          <p className="type-small text-text-muted">
+            {items.length} dari {MAX_SCHEDULES} jadwal
+            {busy && " · menunggu konfirmasi"}
+          </p>
+        )}
+      </div>
 
-      {dialog && (
+      {dialog && (dialog.mode === "add" || dialog.mode === "edit") && (
         <ScheduleDialog
           key={editing ? `edit-${editing.start}` : "add"}
           initial={editing}
@@ -359,14 +616,32 @@ function IrrigationConfig({ slave }: { slave: SlaveInfo }) {
           onSave={(item) => save([...others, item])}
         />
       )}
-    </div>
+
+      {dialog?.mode === "delete" && (
+        <DeleteScheduleDialog
+          item={dialog.item}
+          onClose={() => setDialog(null)}
+          onConfirm={() => save(items.filter((i) => i.start !== dialog.item.start))}
+        />
+      )}
+    </section>
   );
 }
 
-/* ---------- misting ---------- */
+/* ---------- panel misting ---------- */
 
-function MistingConfig({ slave }: { slave: SlaveInfo }) {
-  const { configuration, ready: cfgReady, error: cfgError } = useConfiguration(slave.id);
+function MistingConfig({
+  slave,
+  onNotify,
+}: {
+  slave: SlaveInfo;
+  onNotify: (t: Omit<ToastItem, "id">) => void;
+}) {
+  const {
+    configuration,
+    ready: cfgReady,
+    error: cfgError,
+  } = useConfiguration(slave.id);
   const { edits, ready, busy, now, error } = useConfigEdits(slave.id);
   const [draft, setDraft] = useState<{ min: string; max: string } | null>(null);
   const [sending, setSending] = useState(false);
@@ -385,6 +660,11 @@ function MistingConfig({ slave }: { slave: SlaveInfo }) {
     setDraft({ min: minText, max: maxText, [field]: value });
   }
 
+  const liveCheck =
+    draft !== null ? checkHumidity(draft.min, draft.max) : null;
+  const validationError =
+    liveCheck && "error" in liveCheck ? liveCheck.error : formError;
+
   async function handleSave(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (locked || !draft) return;
@@ -401,149 +681,274 @@ function MistingConfig({ slave }: { slave: SlaveInfo }) {
     setFormError(null);
     try {
       await createConfigEdit(slave.id, { kind: "misting", ...r });
-      setDraft(null); // tampilan kembali ke nilai aktif sampai edit berstatus done
+      setDraft(null);
+      onNotify({
+        tone: "success",
+        title: "Konfigurasi dikirim",
+        description: "Menunggu konfirmasi dari slave misting.",
+      });
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setFormError(msg);
+      onNotify({
+        tone: "error",
+        title: "Gagal mengirim konfigurasi",
+        description: msg,
+      });
     } finally {
       setSending(false);
     }
   }
 
   return (
-    <form onSubmit={handleSave} noValidate className="space-y-4">
-      <p className="text-sm font-medium">
-        {slave.id}{" "}
-        <span className="font-normal text-neutral-500">({slave.slaveType})</span>
-      </p>
-
-      <div>
-        <h3 className="mb-2 text-sm font-medium">Kelembaban udara ideal</h3>
-        <div className="grid max-w-md grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <label htmlFor={`${slave.id}-hmin`} className="text-sm text-neutral-600">
-              Minimum (%)
-            </label>
-            <input
-              id={`${slave.id}-hmin`}
-              className={inputCls}
-              inputMode="numeric"
-              value={minText}
-              disabled={locked}
-              onChange={(e) => change("min", e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label htmlFor={`${slave.id}-hmax`} className="text-sm text-neutral-600">
-              Maksimum (%)
-            </label>
-            <input
-              id={`${slave.id}-hmax`}
-              className={inputCls}
-              inputMode="numeric"
-              value={maxText}
-              disabled={locked}
-              onChange={(e) => change("max", e.target.value)}
-            />
-          </div>
+    <form
+      onSubmit={handleSave}
+      noValidate
+      className="overflow-hidden rounded-lg border border-border-default bg-surface-card"
+    >
+      <div className="flex items-center gap-3 border-b border-border-default p-6">
+        <div className="grid size-10 shrink-0 place-items-center rounded-md bg-accent-subtle text-accent-default">
+          <Droplets aria-hidden className="size-6" />
         </div>
-        <p className="mt-1 text-xs text-neutral-500">
-          Rentang 0–100, selisih minimal 5 poin.
-          {known && ` Nilai aktif di slave: ${curMin}–${curMax} %.`}
-        </p>
+        <div>
+          <h2 className="type-title text-text-primary">Misting</h2>
+          <p className="type-small text-text-muted">
+            Batas kelembaban udara ideal untuk mode otomatis · {slave.id}
+          </p>
+        </div>
+      </div>
+
+      <div className="space-y-4 p-6">
+        <div className="max-w-xl space-y-4 rounded-md bg-surface-muted p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="type-body text-text-primary">Kelembaban udara</h3>
+            {known && (
+              <span className="type-caption text-text-muted">
+                Nilai aktif di slave: {curMin}–{curMax} %
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label
+                htmlFor={`${slave.id}-hmin`}
+                className="block type-small text-text-secondary"
+              >
+                Minimum
+              </label>
+              <div className="relative">
+                <input
+                  id={`${slave.id}-hmin`}
+                  className={`${inputCls} pr-10 tabular-nums ${
+                    validationError
+                      ? "border-2 border-status-danger focus:border-status-danger"
+                      : ""
+                  }`}
+                  inputMode="numeric"
+                  value={minText}
+                  disabled={locked}
+                  aria-invalid={validationError ? true : undefined}
+                  onChange={(e) => change("min", e.target.value)}
+                />
+                <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center type-body text-text-muted">
+                  %
+                </span>
+              </div>
+              <p className="type-caption text-text-muted">Rentang 0–100</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor={`${slave.id}-hmax`}
+                className="block type-small text-text-secondary"
+              >
+                Maksimum
+              </label>
+              <div className="relative">
+                <input
+                  id={`${slave.id}-hmax`}
+                  className={`${inputCls} pr-10 tabular-nums`}
+                  inputMode="numeric"
+                  value={maxText}
+                  disabled={locked}
+                  onChange={(e) => change("max", e.target.value)}
+                />
+                <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center type-body text-text-muted">
+                  %
+                </span>
+              </div>
+              <p className="type-caption text-text-muted">
+                Selisih minimal 5 poin
+              </p>
+            </div>
+          </div>
+
+          {validationError && (
+            <p role="alert" className="type-small text-status-danger">
+              {validationError}
+            </p>
+          )}
+        </div>
+
         {cfgReady && !known && (
-          <p className="mt-1 text-xs text-neutral-500">
+          <p className="type-small text-text-muted">
             Konfigurasi aktif belum dilaporkan slave.
           </p>
         )}
-        {busy && (
-          <p className="mt-1 text-xs text-neutral-500">
-            Menunggu perubahan sebelumnya selesai.
-          </p>
+
+        {(error || cfgError) && (
+          <Banner
+            tone="danger"
+            title="Terjadi kendala konfigurasi misting"
+            description={error ?? cfgError ?? undefined}
+          />
         )}
       </div>
 
-      {(formError || error || cfgError) && (
-        <p role="alert" className="text-sm text-red-700">
-          {formError ?? error ?? cfgError}
-        </p>
-      )}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border-default px-6 py-4">
+        <div className="flex flex-wrap items-center gap-3">
+          {draft !== null ? (
+            <>
+              <span className="type-small text-text-secondary">
+                Perubahan belum disimpan
+              </span>
+              <Badge tone="warn">Belum disimpan</Badge>
+            </>
+          ) : (
+            <ConfigStatusFooter edit={edits[0]} now={now} />
+          )}
+        </div>
 
-      <div className="flex gap-2">
-        <button
-          type="button"
-          className={btnLight}
-          disabled={!draft || sending}
-          onClick={() => {
-            setDraft(null);
-            setFormError(null);
-          }}
-        >
-          Batalkan perubahan
-        </button>
-        <button type="submit" className={btnDark} disabled={locked || !draft}>
-          {sending ? "Menyimpan…" : "Simpan threshold"}
-        </button>
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={!draft || sending}
+            onClick={() => {
+              setDraft(null);
+              setFormError(null);
+            }}
+          >
+            Batalkan perubahan
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={
+              locked ||
+              !draft ||
+              (liveCheck !== null && "error" in liveCheck)
+            }
+            pending={sending}
+            pendingLabel="Menyimpan…"
+          >
+            Simpan threshold
+          </Button>
+        </div>
       </div>
-
-      <ConfigStatus edit={edits[0]} now={now} />
     </form>
   );
 }
 
 /* ---------- halaman ---------- */
 
-function SlaveConfig({ slave }: { slave: SlaveInfo }) {
-  if (slave.slaveType === "irrigation") return <IrrigationConfig slave={slave} />;
-  if (slave.slaveType === "misting") return <MistingConfig slave={slave} />;
+function SlaveConfig({
+  slave,
+  onNotify,
+}: {
+  slave: SlaveInfo;
+  onNotify: (t: Omit<ToastItem, "id">) => void;
+}) {
+  if (slave.slaveType === "irrigation") {
+    return <IrrigationConfig slave={slave} onNotify={onNotify} />;
+  }
+  if (slave.slaveType === "misting") {
+    return <MistingConfig slave={slave} onNotify={onNotify} />;
+  }
   return (
-    <p className="text-sm text-neutral-500">
-      {slave.id}: tipe slave ({slave.slaveType ?? "tidak diketahui"}) belum didukung.
-    </p>
+    <div className="rounded-lg border border-border-default bg-surface-card p-6">
+      <p className="type-small text-text-muted">
+        {slave.id}: tipe slave ({slave.slaveType ?? "tidak diketahui"}) belum
+        didukung.
+      </p>
+    </div>
   );
 }
 
 export default function ConfigPanel({ profile }: { profile: Profile }) {
   const { structure, error } = useGreenhouse(profile);
+  const [toast, setToast] = useState<ToastItem | null>(null);
+
+  function notify(t: Omit<ToastItem, "id">) {
+    setToast({ id: Date.now(), ...t });
+  }
+
+  const primaryBlock = structure?.blocks[0];
+  const blockChip =
+    primaryBlock && primaryBlock.plant
+      ? `${primaryBlock.id} · ${primaryBlock.plant}`
+      : (primaryBlock?.id ?? profile.block);
 
   return (
     <>
+      <Toast toast={toast} onClose={() => setToast(null)} />
+
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="type-display text-text-primary">Konfigurasi</h1>
+          <p className="type-body text-text-secondary">
+            Atur jadwal irigasi dan batas kelembaban misting.
+          </p>
+        </div>
+        {blockChip && (
+          <span className="inline-flex items-center rounded-sm border border-border-default bg-surface-card px-3 py-1.5 type-small text-text-secondary">
+            {blockChip}
+          </span>
+        )}
+      </div>
+
       {error && (
-        <p
-          role="alert"
-          className="rounded-lg border border-neutral-300 bg-neutral-100 px-3 py-2 text-sm"
-        >
-          Gagal membaca data: {error}
-        </p>
+        <Banner
+          tone="danger"
+          title="Gagal membaca data konfigurasi"
+          description={error}
+        />
       )}
 
       {!structure && !error && (
-        <p className="text-sm text-neutral-500">Memuat data…</p>
+        <div className="space-y-6">
+          {[0, 1].map((i) => (
+            <div
+              key={i}
+              className="h-56 rounded-lg border border-border-default bg-surface-card p-6"
+            >
+              <div className="h-full rounded-md bg-surface-muted animate-isurf-pulse" />
+            </div>
+          ))}
+        </div>
       )}
 
       {structure && (
-        <>
-          {structure.blocks.map((b) => (
-            <section
-              key={b.id}
-              className="space-y-3 rounded-xl border border-neutral-200 bg-white p-5"
-            >
-              <div>
-                <h2 className="font-semibold">{b.id}</h2>
-                <p className="text-sm text-neutral-500">{b.plant ?? "-"}</p>
-              </div>
-              {b.slave ? (
-                <SlaveConfig slave={b.slave} />
-              ) : (
-                <p className="text-sm text-neutral-500">Blok ini belum punya slave.</p>
-              )}
-            </section>
-          ))}
+        <div className="space-y-8">
+          {structure.blocks.map((b) =>
+            b.slave ? (
+              <SlaveConfig key={b.id} slave={b.slave} onNotify={notify} />
+            ) : (
+              <section
+                key={b.id}
+                className="rounded-lg border border-border-default bg-surface-card p-6"
+              >
+                <h2 className="type-title text-text-primary">Irigasi</h2>
+                <p className="mt-2 type-small text-text-muted">
+                  Blok {b.id} belum memiliki slave.
+                </p>
+              </section>
+            ),
+          )}
 
-          <section className="space-y-3 rounded-xl border border-neutral-200 bg-white p-5">
-            <h2 className="font-semibold">Umum</h2>
-            <SlaveConfig slave={structure.misting} />
-          </section>
-        </>
+          <SlaveConfig slave={structure.misting} onNotify={notify} />
+        </div>
       )}
     </>
   );
